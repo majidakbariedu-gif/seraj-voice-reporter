@@ -1,6 +1,7 @@
 import os
 import json
 import base64
+import subprocess
 import requests
 import pandas as pd
 import jdatetime
@@ -35,6 +36,17 @@ def load_index():
 def save_index(data):
     with open(META_FILE, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
+
+def convert_to_mp3(input_path):
+    mp3_path = os.path.splitext(input_path)[0] + ".mp3"
+    if not os.path.exists(mp3_path):
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", input_path, "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k", mp3_path],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=True
+        )
+    return mp3_path
 
 def sync_new_voices_from_bale(index_data):
     offset = index_data["last_update_id"] + 1 if index_data["last_update_id"] > 0 else None
@@ -92,7 +104,8 @@ def sync_new_voices_from_bale(index_data):
     return index_data
 
 def analyze_voice(audio_path, msg_jalali_date):
-    with open(audio_path, "rb") as audio_file:
+    mp3_path = convert_to_mp3(audio_path)
+    with open(mp3_path, "rb") as audio_file:
         encoded_audio = base64.b64encode(audio_file.read()).decode("utf-8")
 
     prompt = f"""
@@ -129,7 +142,7 @@ def analyze_voice(audio_path, msg_jalali_date):
                     {"type": "text", "text": prompt},
                     {
                         "type": "input_audio",
-                        "input_audio": {"data": encoded_audio, "format": "ogg"}
+                        "input_audio": {"data": encoded_audio, "format": "mp3"}
                     }
                 ]
             }
@@ -147,7 +160,6 @@ def analyze_voice(audio_path, msg_jalali_date):
     return result
 
 def create_styled_excel(df, file_path):
-    # مرتب‌سازی و خوانا کردن نام ستون‌ها
     column_rename = {
         "نام_گزارش_دهنده": "نام گزارش‌دهنده",
         "روز": "روز هفته",
@@ -169,32 +181,28 @@ def create_styled_excel(df, file_path):
         df.to_excel(writer, index=False, sheet_name="گزارش روزانه طرح سراج")
         ws = writer.sheets["گزارش روزانه طرح سراج"]
 
-        # ۱. راست‌به‌چپ کردن کامل شیت اکسل
         ws.views.sheetView[0].rightToLeft = True
 
-        # تنظیمات فونت و استایل‌های رسمی
         font_family = "B Nazanin"
         header_font = Font(name=font_family, size=13, bold=True, color="FFFFFF")
         cell_font = Font(name=font_family, size=12, bold=False, color="1F2937")
         
-        header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")  # سرمه‌ای رسمی
-        zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")   # خاکستری بسیار ملایم
+        header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+        zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
         white_fill = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
 
-        # رنگ‌های شرطی ستون اولویت
-        high_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")    # قرمز ملایم
+        high_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
         high_font = Font(name=font_family, size=12, bold=True, color="991B1B")
 
-        med_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")     # سبز ملایم
+        med_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
         med_font = Font(name=font_family, size=12, bold=True, color="166534")
 
-        low_fill = PatternFill(start_color="FEF9C3", end_color="FEF9C3", fill_type="solid")     # زرد ملایم
+        low_fill = PatternFill(start_color="FEF9C3", end_color="FEF9C3", fill_type="solid")
         low_font = Font(name=font_family, size=12, bold=True, color="854D0E")
 
         thin_side = Side(border_style="thin", color="CBD5E1")
         cell_border = Border(left=thin_side, right=thin_side, top=thin_side, bottom=thin_side)
 
-        # استایل‌دهی ردیف سرستون‌ها
         ws.row_dimensions[1].height = 34
         priority_col_idx = None
 
@@ -206,7 +214,6 @@ def create_styled_excel(df, file_path):
             if cell.value == "اولویت پیگیری":
                 priority_col_idx = col_idx
 
-        # استایل‌دهی ردیف‌های داده و رنگ‌بندی ستون اولویت
         for row_idx in range(2, ws.max_row + 1):
             row_fill = zebra_fill if row_idx % 2 == 0 else white_fill
             max_lines = 1
@@ -219,13 +226,11 @@ def create_styled_excel(df, file_path):
                 cell.fill = row_fill
                 cell.border = cell_border
                 
-                # تراز وسط برای ستون‌های کوتاه و راست‌چین برای متن‌های توضیحی
                 if col_idx in [1, 2, 3, 4, 5, 6, 12]:
                     cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
                 else:
                     cell.alignment = Alignment(horizontal="right", vertical="center", wrap_text=True)
 
-                # رنگ‌بندی اختصاصی ستون اولویت پیگیری
                 if col_idx == priority_col_idx:
                     if "زیاد" in val_str or "بالا" in val_str:
                         cell.fill = high_fill
@@ -237,14 +242,12 @@ def create_styled_excel(df, file_path):
                         cell.fill = low_fill
                         cell.font = low_font
 
-                # تخمین تعداد خطوط برای تنظیم ارتفاع ردیف
                 estimated_lines = max(1, (len(val_str) // 35) + 1)
                 if estimated_lines > max_lines:
                     max_lines = estimated_lines
 
             ws.row_dimensions[row_idx].height = max(28, max_lines * 22)
 
-        # تنظیم هوشمند عرض هر ستون بر اساس محتوا
         custom_widths = {
             "نام گزارش‌دهنده": 18,
             "روز هفته": 13,
@@ -266,7 +269,6 @@ def create_styled_excel(df, file_path):
             col_title = str(cell.value or "")
             ws.column_dimensions[col_letter].width = custom_widths.get(col_title, 18)
 
-        # ثابت کردن ردیف سرستون هنگام اسکرول
         ws.freeze_panes = "A2"
 
 def send_excel_to_bale(file_path, caption_text):
@@ -276,7 +278,7 @@ def send_excel_to_bale(file_path, caption_text):
             data={"chat_id": MY_CHAT_ID, "caption": caption_text},
             files={"document": doc}
         ).json()
-        print("وضعیت ارسال اکسل به بله:", res.get("ok"))
+        print("وضعیت ارسال اکسل به بله:", res.get("ok"), res)
 
 def main():
     today_jalali = jdatetime.datetime.now().strftime("%Y/%m/%d")
