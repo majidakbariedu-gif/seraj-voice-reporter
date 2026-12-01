@@ -1,5 +1,5 @@
 {
-  "last_update_id": 54,
+  "last_update_id": 55,
   "voices": [
     {
       "msg_id": 4,
@@ -174,6 +174,13 @@
       "timestamp": 1796041706,
       "jalali_date": "1405/09/09",
       "file_path": "archive_voices/1405-09-09_msg_54.ogg",
+      "analyzed": true
+    },
+    {
+      "msg_id": 56,
+      "timestamp": 1796142394,
+      "jalali_date": "1405/09/10",
+      "file_path": "archive_voices/1405-09-10_msg_56.ogg",
       "analyzed": true
     }
   ]
